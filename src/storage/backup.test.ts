@@ -35,7 +35,7 @@ describe('sauvegarde locale', () => {
     const json = JSON.stringify(backup);
 
     expect(backup.format).toBe(BACKUP_FORMAT);
-    expect(backup.songs.length).toBe(3);
+    expect(backup.songs.length).toBe(31);
     expect(json).not.toContain('SECRET-HASH');
     expect(json).not.toContain('SECRET-SALT');
     expect(json).not.toContain('pinHash');
@@ -60,7 +60,7 @@ describe('sauvegarde locale', () => {
     const settings = await getSettings(database);
     expect(settings.pinHash).toBeUndefined();
     expect(settings.childMode).toBe(false);
-    expect(await database.songs.count()).toBe(2);
+    expect(await database.songs.count()).toBe(30);
     expect(await database.categories.count()).toBe(7);
   });
 });
