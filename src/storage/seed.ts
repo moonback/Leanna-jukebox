@@ -5,7 +5,7 @@ import { DEFAULT_MUSIC } from '../data/defaultMusic';
 import { CURRENT_SCHEMA_VERSION, type ParentSettings } from '../types/settings';
 
 export const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'cat-comptines', title: 'Comptines', illustration: 'note', sortOrder: 0 },
+  { id: 'cat-comptines', title: 'Music', illustration: 'note', sortOrder: 0 },
   { id: 'cat-disney', title: 'Disney', illustration: 'star', sortOrder: 1 },
   { id: 'cat-dessins-animes', title: 'Dessins animés', illustration: 'rainbow', sortOrder: 2 },
   { id: 'cat-animaux', title: 'Animaux', illustration: 'panda', sortOrder: 3 },
@@ -39,6 +39,13 @@ export async function ensureSeeded(database: JukeboxDatabase, now = Date.now()):
   await database.transaction('rw', database.categories, database.songs, database.settings, database.syncMeta, async () => {
     if ((await database.categories.count()) === 0) {
       await database.categories.bulkAdd(DEFAULT_CATEGORIES);
+      // Une réinitialisation complète doit aussi réamorcer la bibliothèque musicale.
+      await database.syncMeta.delete(DEFAULT_MUSIC_SEED_KEY);
+    } else {
+      const musicCategory = await database.categories.get('cat-comptines');
+      if (musicCategory?.title === 'Comptines') {
+        await database.categories.update('cat-comptines', { title: 'Music' });
+      }
     }
 
     if (!(await database.syncMeta.get(DEFAULT_MUSIC_SEED_KEY))) {
