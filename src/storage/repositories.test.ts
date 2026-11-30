@@ -32,18 +32,19 @@ afterEach(async () => {
 const base = { youtubeVideoId: VIDEO, categoryId: 'cat-comptines', illustration: 'bunny' as const };
 
 describe('amorçage de la base', () => {
-  it('crée les catégories par défaut et les chansons d’exemple jouables', async () => {
+  it('crée les catégories par défaut et les 30 chansons importées', async () => {
     const categories = await listCategories(database);
     expect(categories.map((c) => c.title)).toEqual(DEFAULT_CATEGORIES.map((c) => c.title));
     const songs = await listSongs(database);
-    expect(songs.length).toBe(2);
+    expect(songs.length).toBe(30);
     expect(songs.every((s) => !s.isDemo && s.youtubeVideoId.length === 11)).toBe(true);
+    expect(songs.filter((song) => song.favorite)).toHaveLength(28);
   });
 
   it('est idempotent : un second amorçage ne duplique rien', async () => {
     await ensureSeeded(database);
     expect(await database.categories.count()).toBe(DEFAULT_CATEGORIES.length);
-    expect(await database.songs.count()).toBe(2);
+    expect(await database.songs.count()).toBe(30);
   });
 });
 
