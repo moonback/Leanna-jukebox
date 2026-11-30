@@ -49,15 +49,41 @@ export async function ensureSeeded(database: JukeboxDatabase, now = Date.now()):
     }
 
     if (!(await database.syncMeta.get(DEFAULT_MUSIC_SEED_KEY))) {
-      const existingIds = new Set((await database.songs.toArray()).map((song) => song.id));
+      const existingSongs = await database.songs.toArray();
+      const existingById = new Map(existingSongs.map((song) => [song.id, song]));
       const songsToAdd: Song[] = DEFAULT_MUSIC
-        .filter((song) => !existingIds.has(song.id))
-        .map((song) => ({
-          ...song,
-          createdAt: now,
-          updatedAt: now,
-        }));
+        .filter((song) => !existingById.has(song.id))
+        .map((song) => ({ ...song, createdAt: now, updatedAt: now }));
       if (songsToAdd.length > 0) await database.songs.bulkAdd(songsToAdd);
+
+      // Met à niveau les deux anciennes chansons de démonstration uniquement si elles n'ont pas été modifiées.
+      const legacySamples = [
+        { id: 'sample-1', title: 'Waka Waka (This Time for Africa)', youtubeVideoId: 'pRpeEdMmmQ0', illustration: 'sun', sortOrder: 0 },
+        { id: 'sample-2', title: 'Dai Dai', youtubeVideoId: 'fcnDmrtj6Sk', illustration: 'star', sortOrder: 1 },
+      ] as const;
+      for (const legacy of legacySamples) {
+        const current = existingById.get(legacy.id);
+        const imported = DEFAULT_MUSIC.find((song) => song.id === legacy.id);
+        if (
+          current && imported &&
+          current.title === legacy.title &&
+          current.youtubeVideoId === legacy.youtubeVideoId &&
+          current.categoryId === 'cat-danse' &&
+          current.illustration === legacy.illustration &&
+          current.favorite === false &&
+          current.sortOrder === legacy.sortOrder
+        ) {
+          await database.songs.update(legacy.id, {
+            title: imported.title,
+            youtubeVideoId: imported.youtubeVideoId,
+            categoryId: imported.categoryId,
+            illustration: imported.illustration,
+            favorite: imported.favorite,
+            sortOrder: imported.sortOrder,
+            updatedAt: now,
+          });
+        }
+      }
       await database.syncMeta.put({ key: DEFAULT_MUSIC_SEED_KEY, value: 'done' });
     }
 
