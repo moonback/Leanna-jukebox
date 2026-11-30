@@ -1,6 +1,7 @@
-﻿import type { JukeboxDatabase } from './database';
+import type { JukeboxDatabase } from './database';
 import type { Category } from '../types/category';
 import type { Song } from '../types/song';
+import { DEFAULT_MUSIC } from '../data/defaultMusic';
 import { CURRENT_SCHEMA_VERSION, type ParentSettings } from '../types/settings';
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -13,11 +14,8 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat-histoires', title: 'Histoires musicales', illustration: 'cloud', sortOrder: 6 },
 ];
 
-/** Chansons d'exemple fournies au premier lancement (vraies vidéos YouTube, jouables). */
-export const DEMO_SONGS: Array<Pick<Song, 'title' | 'youtubeVideoId' | 'categoryId' | 'illustration'>> = [
-  { title: 'Waka Waka (This Time for Africa)', youtubeVideoId: 'pRpeEdMmmQ0', categoryId: 'cat-danse', illustration: 'sun' },
-  { title: 'Dai Dai', youtubeVideoId: 'fcnDmrtj6Sk', categoryId: 'cat-danse', illustration: 'star' },
-];
+const DEFAULT_MUSIC_SEED_KEY = 'default-music-v1';
+
 export function defaultSettings(): ParentSettings {
   return {
     key: 'parent',
@@ -33,25 +31,29 @@ export function defaultSettings(): ParentSettings {
   };
 }
 
-/** Remplit la base au premier lancement (aucune catégorie présente). Idempotent. */
+/**
+ * Initialise les catégories et ajoute la bibliothèque musicale une seule fois.
+ * Les chansons déjà présentes et les modifications de l'utilisateur sont conservées.
+ */
 export async function ensureSeeded(database: JukeboxDatabase, now = Date.now()): Promise<void> {
-  await database.transaction('rw', database.categories, database.songs, database.settings, async () => {
+  await database.transaction('rw', database.categories, database.songs, database.settings, database.syncMeta, async () => {
     if ((await database.categories.count()) === 0) {
       await database.categories.bulkAdd(DEFAULT_CATEGORIES);
-      await database.songs.bulkAdd(
-        DEMO_SONGS.map((demo, index) => ({
-          id: `sample-${index + 1}`,
-          title: demo.title,
-          youtubeVideoId: demo.youtubeVideoId,
-          categoryId: demo.categoryId,
-          illustration: demo.illustration,
-          favorite: false,
-          sortOrder: index,
+    }
+
+    if (!(await database.syncMeta.get(DEFAULT_MUSIC_SEED_KEY))) {
+      const existingIds = new Set((await database.songs.toArray()).map((song) => song.id));
+      const songsToAdd: Song[] = DEFAULT_MUSIC
+        .filter((song) => !existingIds.has(song.id))
+        .map((song) => ({
+          ...song,
           createdAt: now,
           updatedAt: now,
-        })),
-      );
+        }));
+      if (songsToAdd.length > 0) await database.songs.bulkAdd(songsToAdd);
+      await database.syncMeta.put({ key: DEFAULT_MUSIC_SEED_KEY, value: 'done' });
     }
+
     if ((await database.settings.get('parent')) === undefined) {
       await database.settings.put(defaultSettings());
     }
